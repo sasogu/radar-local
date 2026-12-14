@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "source": "Manual review of Tachwire/DGT coordinates",
-  "updated_at": "2026-10-31T00:00:00+00:00",
+  "source": "Manual review of Tachwire/DGT coordinates, directions and limits against OSM",
+  "updated_at": "2026-12-15T00:00:00+00:00",
   "remove": [],
   "override": {
     "tachwire-es-dgt-000137": {
@@ -9,6 +9,31 @@
         "lat": 39.98639,
         "lon": -3.96466
       }
+    },
+    "tachwire-es-dgt-000165": {
+      "direction": 264
+    },
+    "tachwire-es-dgt-000243": {
+      "direction": 122
+    },
+    "tachwire-es-dgt-000292": {
+      "direction": 138
+    },
+    "tachwire-es-dgt-000328": {
+      "direction": 286
+    },
+    "tachwire-es-dgt-000329": {
+      "direction": 102
+    },
+    "tachwire-es-dgt-000588": {
+      "direction": 99
+    },
+    "tachwire-es-dgt-000590": {
+      "direction": 226,
+      "speed_limit": 120
+    },
+    "tachwire-es-dgt-000627": {
+      "direction": 264
     }
   }
 }
