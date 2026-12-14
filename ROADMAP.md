@@ -15,6 +15,9 @@ Ideas y mejoras pendientes, ordenadas por impacto. El estado validado está en
 - Límites completados desde OSM: 70 tramos (115 de 129) y 33 fijos (874 de 927).
 - Corregida la longitud errónea de A-42 PK 55,7.
 - Aviso de responsabilidad en el primer arranque y pantalla de aviso legal.
+- Historial de avisos de la última conducción (sin coordenadas GPS), con borrado.
+- Modo noche en la pantalla de conducción: automático según la puesta de sol, siempre o nunca.
+- Voz con foco de audio: la música u otro navegador bajan el volumen mientras habla.
 
 ## Radares de tramo
 
@@ -60,8 +63,8 @@ Ideas y mejoras pendientes, ordenadas por impacto. El estado validado está en
     TTS con TalkBack.
 17. **Batería y rendimiento**: medir consumo real del GPS y del motor de avisos
     en un trayecto largo; ajustar cadencia si hace falta.
-18. **Historial de avisos** de la última conducción (sin GPS guardado).
-19. **Modo nocturno / brillo reducido** para la pantalla de conducción.
+18. ~~**Historial de avisos**~~: hecho. Pendiente probarlo en un trayecto real.
+19. ~~**Modo nocturno**~~: hecho con un filtro oscuro (no cambia el brillo del sistema). Probar de noche en el coche.
 20. **Idioma**: revisar textos valencianos y castellanos; evitar mezclas.
 21. **F-Droid**: preparar metadatos y receta una vez cerrada la beta.
 

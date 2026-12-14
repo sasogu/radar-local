@@ -14,10 +14,13 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'car/android_auto_bridge.dart';
 import 'car/car_state.dart';
 import 'core/alert_engine.dart';
+import 'core/drive_log.dart';
 import 'core/geo.dart';
+import 'core/night.dart';
 import 'core/proposal.dart';
 import 'core/radar.dart';
 import 'core/speed_limit.dart';
+import 'drive_log_screen.dart';
 import 'proposal_screen.dart';
 import 'speed_gauge.dart';
 import 'services/data_store.dart';
@@ -77,6 +80,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _driving = false;
   bool _voiceReady = true;
   bool _voiceNeedsNetwork = false;
+  DriveLog? _log;
+  bool _keepLog = false;
   bool get _va => widget.settings.language == 'va';
   String tr(String va, String es) => _va ? va : es;
   String sourceLabel(RadarDataset data) => data.source.contains('Tachwire/IGN')
@@ -311,6 +316,10 @@ class _HomeScreenState extends State<HomeScreen> {
               }
             },
           );
+      final previous = _keepLog ? _log : null;
+      _keepLog = false;
+      _log = previous ?? DriveLog(startedAt: DateTime.now().toUtc());
+      _log!.endedAt = null;
       setState(() {
         _driving = true;
         _speedLimit = null;
@@ -384,7 +393,10 @@ class _HomeScreenState extends State<HomeScreen> {
         final available = await _tts.isLanguageAvailable(language);
         _voiceReady = available == true || available == 1;
       }
-      if (_voiceReady) await _tts.setSpeechRate(0.48);
+      if (_voiceReady) {
+        await _tts.setSpeechRate(0.48);
+        await _tts.setVolume(1.0);
+      }
     } catch (_) {
       _voiceReady = false;
     }
@@ -439,11 +451,49 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     });
     _publishCarState();
+    final passed = _engine?.passedRadar;
+    _logEvent(alert, passed, position);
     if (alert != null) {
       unawaited(_announce(alert));
-    } else if (_engine?.passedRadar != null && widget.settings.sound) {
+    } else if (passed != null && widget.settings.sound) {
       unawaited(_playBeep(asset: 'audio/passed.wav'));
     }
+  }
+
+  void _logEvent(RadarAlert? alert, Radar? passed, Position position) {
+    final log = _log;
+    if (log == null) return;
+    final speed = position.speed.isFinite && position.speed >= 0
+        ? (position.speed * 3.6).round()
+        : null;
+    void add(Radar radar, DriveEventType type, {double? average}) => log.add(
+      DriveEvent(
+        time: position.timestamp.toUtc(),
+        type: type,
+        kind: radar.kind,
+        name: radar.name,
+        speedLimit: radar.speedLimit,
+        speedKmh: speed,
+        averageKmh: average?.round(),
+      ),
+    );
+    var changed = false;
+    if (passed != null) {
+      add(passed, DriveEventType.passed);
+      changed = true;
+    }
+    if (alert != null && alert.phase != AlertPhase.sectionAverage) {
+      add(
+        alert.radar,
+        alert.phase == AlertPhase.sectionEnd
+            ? DriveEventType.sectionEnd
+            : DriveEventType.approach,
+        average: alert.averageKmh,
+      );
+      changed = true;
+    }
+    if (!changed) return;
+    unawaited(widget.settings.saveLastDrive(log).catchError((_) => false));
   }
 
   Future<void> _playBeep({String asset = 'audio/beep.wav'}) async {
@@ -457,6 +507,11 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Requests transient audio focus (with ducking) so music or another
+  /// navigator lowers its volume while the alert is spoken; without it the
+  /// voice competes at full volume with whatever else is playing.
+  Future<void> _speak(String text) => _tts.speak(text, focus: true);
+
   Future<void> _announce(RadarAlert alert) async {
     final average = alert.averageKmh?.round();
     if (alert.phase == AlertPhase.sectionAverage &&
@@ -466,7 +521,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (widget.settings.sound) await _playBeep();
     if (!widget.settings.voice || !_voiceReady) return;
     if (alert.phase == AlertPhase.sectionEnd) {
-      await _tts.speak(
+      await _speak(
         average == null
             ? tr('Fi de tram', 'Fin de tramo')
             : tr(
@@ -478,7 +533,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (alert.phase == AlertPhase.sectionAverage) {
       final limit = alert.radar.speedLimit;
-      await _tts.speak(
+      await _speak(
         tr(
           'Mitjana del tram $average quilòmetres per hora${limit == null ? '' : ', límit $limit'}',
           'Media del tramo $average kilómetros por hora${limit == null ? '' : ', límite $limit'}',
@@ -504,7 +559,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final metres = (alert.distanceMeters / 50).round() * 50;
     final limit = alert.radar.speedLimit;
     final suffix = limit == null ? '' : tr(', límit $limit', ', límite $limit');
-    await _tts.speak(
+    await _speak(
       tr('$kind a $metres metres$suffix', '$kind a $metres metros$suffix'),
     );
   }
@@ -617,6 +672,11 @@ class _HomeScreenState extends State<HomeScreen> {
       await _tts.stop();
       if (!mounted) return false;
       pendingInMemory = _pendingDataset;
+      final log = _log;
+      if (log != null && !_keepLog) {
+        log.endedAt = DateTime.now().toUtc();
+        unawaited(widget.settings.saveLastDrive(log).catchError((_) => false));
+      }
       setState(() {
         _driving = false;
         _pendingUpdate = false;
@@ -658,7 +718,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _applyPendingNow() async {
     if (!_driving || !_pendingUpdate || _busy) return;
+    _keepLog = true;
     final activated = await _stop();
+    if (!activated) {
+      _keepLog = false;
+      final log = _log;
+      if (log != null && !_driving) {
+        log.endedAt = DateTime.now().toUtc();
+        unawaited(widget.settings.saveLastDrive(log).catchError((_) => false));
+      }
+    }
     if (activated && mounted) await _start();
   }
 
@@ -719,6 +788,14 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (mounted) setState(() {});
+  }
+
+  Future<void> _openDriveLog() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DriveLogScreen(settings: widget.settings),
+      ),
+    );
   }
 
   Future<bool> _import() async {
@@ -886,10 +963,23 @@ class _HomeScreenState extends State<HomeScreen> {
         ? null
         : SpeedLimit.zone(speed, limit);
     final speedColor = _speedColor(context, zone);
-    return Scaffold(
+    final night =
+        _driving &&
+        isNight(
+          widget.settings.nightMode,
+          DateTime.now(),
+          lat: _latestPosition?.latitude,
+          lon: _latestPosition?.longitude,
+        );
+    final scaffold = Scaffold(
       appBar: AppBar(
         title: const Text('Radar Local'),
         actions: [
+          IconButton(
+            onPressed: _driving ? null : _openDriveLog,
+            tooltip: tr('Última conducció', 'Última conducción'),
+            icon: const Icon(Icons.history),
+          ),
           IconButton(
             onPressed: _driving ? null : _settings,
             tooltip: tr('Configuració', 'Configuración'),
@@ -1128,6 +1218,24 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+    if (!night) return scaffold;
+    // Night: pure black background and every colour scaled down, so the
+    // screen glares less without touching the system brightness.
+    return Theme(
+      data: Theme.of(context).copyWith(
+        scaffoldBackgroundColor: Colors.black,
+        appBarTheme: const AppBarTheme(backgroundColor: Colors.black),
+      ),
+      child: ColorFiltered(
+        colorFilter: const ColorFilter.matrix(<double>[
+          0.55, 0, 0, 0, 0, //
+          0, 0.55, 0, 0, 0, //
+          0, 0, 0.55, 0, 0, //
+          0, 0, 0, 1, 0, //
+        ]),
+        child: scaffold,
+      ),
+    );
   }
 }
 
@@ -1272,6 +1380,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
             await widget.settings.setKeepScreenOn(v);
             setState(() {});
           },
+        ),
+        ListTile(
+          title: Text(tr('Mode nit', 'Modo noche')),
+          subtitle: Text(
+            tr(
+              'Pantalla de conducció més fosca. «Auto» segons la posta de sol',
+              'Pantalla de conducción más oscura. «Auto» según la puesta de sol',
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SegmentedButton<NightMode>(
+            segments: [
+              ButtonSegment(
+                value: NightMode.auto,
+                label: const Text('Auto'),
+                icon: const Icon(Icons.brightness_auto),
+              ),
+              ButtonSegment(
+                value: NightMode.on,
+                label: Text(tr('Sempre', 'Siempre')),
+                icon: const Icon(Icons.dark_mode),
+              ),
+              ButtonSegment(
+                value: NightMode.off,
+                label: Text(tr('Mai', 'Nunca')),
+                icon: const Icon(Icons.light_mode),
+              ),
+            ],
+            selected: {widget.settings.nightMode},
+            onSelectionChanged: (value) async {
+              await widget.settings.setNightMode(value.first);
+              setState(() {});
+            },
+          ),
         ),
         const SizedBox(height: 20),
         TextField(

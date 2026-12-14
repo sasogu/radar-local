@@ -1,5 +1,8 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/drive_log.dart';
+import '../core/night.dart';
+
 const defaultRadarUpdateUrl =
     'https://raw.githubusercontent.com/sasogu/radar-local/master/assets/data/spain-radars.json';
 
@@ -12,10 +15,21 @@ class AppSettings {
   bool get automaticUpdates => prefs.getBool('automatic_updates') ?? false;
   bool get keepScreenOn => prefs.getBool('keep_screen_on') ?? true;
   bool get autoStart => prefs.getBool('auto_start') ?? true;
-  bool get disclaimerAccepted =>
-      prefs.getBool('disclaimer_accepted') ?? false;
+  bool get disclaimerAccepted => prefs.getBool('disclaimer_accepted') ?? false;
   bool get sectionAverageWarning =>
       prefs.getBool('section_average_warning') ?? true;
+  NightMode get nightMode =>
+      NightMode.values.asNameMap()[prefs.getString('night_mode')] ??
+      NightMode.auto;
+  Future<void> setNightMode(NightMode value) =>
+      prefs.setString('night_mode', value.name);
+
+  /// Alerts of the last drive (no coordinates). Replaced on every start.
+  DriveLog? get lastDrive => DriveLog.decode(prefs.getString('last_drive'));
+  Future<void> saveLastDrive(DriveLog log) =>
+      prefs.setString('last_drive', log.encode());
+  Future<void> clearLastDrive() => prefs.remove('last_drive');
+
   String get updateUrl {
     final configured = prefs.getString('update_url')?.trim();
     return configured == null || configured.isEmpty
