@@ -14,6 +14,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'car/android_auto_bridge.dart';
 import 'car/car_state.dart';
 import 'core/alert_engine.dart';
+import 'core/app_release.dart';
 import 'core/drive_log.dart';
 import 'core/geo.dart';
 import 'core/night.dart';
@@ -23,6 +24,7 @@ import 'core/speed_limit.dart';
 import 'drive_log_screen.dart';
 import 'proposal_screen.dart';
 import 'speed_gauge.dart';
+import 'services/app_update_service.dart';
 import 'services/data_store.dart';
 import 'services/proposal_store.dart';
 import 'services/settings.dart';
@@ -81,6 +83,9 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _voiceReady = true;
   bool _voiceNeedsNetwork = false;
   DriveLog? _log;
+  final _appUpdates = AppUpdateService();
+  AppRelease? _appRelease;
+  bool _appUpdateBusy = false;
   bool _keepLog = false;
   bool get _va => widget.settings.language == 'va';
   String tr(String va, String es) => _va ? va : es;
@@ -151,6 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
       });
       _publishCarState();
       _maybeAutomaticUpdate();
+      unawaited(_checkAppUpdate());
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
         if (!await _ensureDisclaimer()) {
@@ -173,6 +179,186 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
   }
+
+  /// Looks for a newer APK on GitHub. Automatic checks run at most once a
+  /// day; [manual] ignores both the switch and the interval.
+  Future<AppRelease?> _checkAppUpdate({bool manual = false}) async {
+    if (!AppUpdateService.supported) return null;
+    if (!manual) {
+      final last = widget.settings.lastAppUpdateCheck;
+      if (!widget.settings.appUpdateCheck ||
+          (last != null &&
+              DateTime.now().toUtc().difference(last) <
+                  const Duration(hours: 24))) {
+        return null;
+      }
+    }
+    try {
+      final release = await _appUpdates.check();
+      await widget.settings.markAppUpdateCheck();
+      if (mounted) setState(() => _appRelease = release);
+      return release;
+    } catch (_) {
+      if (manual) rethrow;
+      return null;
+    }
+  }
+
+  Future<void> _installAppUpdate() async {
+    final release = _appRelease;
+    if (release == null || _appUpdateBusy) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (_driving) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Atura la conducció abans d’actualitzar',
+              'Detén la conducción antes de actualizar',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    if (!await _appUpdates.canInstall()) {
+      if (!mounted) return;
+      final open = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(tr('Cal un permís', 'Hace falta un permiso')),
+          content: Text(
+            tr(
+              'Android ha de permetre que Radar Local instal·le aplicacions. Activa «Permet d’aquesta font», torna a l’app i prem «Actualitza» una altra vegada.',
+              'Android debe permitir que Radar Local instale aplicaciones. Activa «Permitir de esta fuente», vuelve a la app y pulsa «Actualizar» otra vez.',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(tr('Cancel·la', 'Cancelar')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(tr('Obri els ajustos', 'Abrir ajustes')),
+            ),
+          ],
+        ),
+      );
+      if (open == true) await _appUpdates.openInstallPermission();
+      return;
+    }
+    if (!mounted) return;
+    final progress = ValueNotifier<double?>(null);
+    setState(() => _appUpdateBusy = true);
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            title: Text(
+              tr(
+                'Descarregant ${release.version}',
+                'Descargando ${release.version}',
+              ),
+            ),
+            content: ValueListenableBuilder<double?>(
+              valueListenable: progress,
+              builder: (context, value, _) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  LinearProgressIndicator(value: value),
+                  const SizedBox(height: 12),
+                  Text(value == null ? '' : '${(value * 100).round()} %'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    try {
+      final apk = await _appUpdates.download(
+        release,
+        onProgress: (value) => progress.value = value.clamp(0.0, 1.0),
+      );
+      if (mounted) Navigator.of(context, rootNavigator: true).pop();
+      await _appUpdates.install(apk);
+    } catch (e) {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                'No s’ha pogut descarregar l’actualització: $e',
+                'No se ha podido descargar la actualización: $e',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      progress.dispose();
+      if (mounted) setState(() => _appUpdateBusy = false);
+    }
+  }
+
+  Widget _appUpdateCard(BuildContext context, AppRelease release) => Card(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            tr(
+              'Nova versió disponible: ${release.version}',
+              'Nueva versión disponible: ${release.version}',
+            ),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          Wrap(
+            alignment: WrapAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => setState(() => _appRelease = null),
+                child: Text(tr('Més tard', 'Más tarde')),
+              ),
+              TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: Text(release.version),
+                    content: SingleChildScrollView(
+                      child: Text(
+                        release.notes.isEmpty
+                            ? tr('Sense notes', 'Sin notas')
+                            : release.notes,
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(tr('Tanca', 'Cerrar')),
+                      ),
+                    ],
+                  ),
+                ),
+                child: Text(tr('Novetats', 'Novedades')),
+              ),
+              FilledButton.icon(
+                onPressed: _appUpdateBusy ? null : _installAppUpdate,
+                icon: const Icon(Icons.system_update),
+                label: Text(tr('Actualitza', 'Actualizar')),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 
   void _maybeAutomaticUpdate() {
     final last = widget.settings.lastUpdateCheck;
@@ -927,6 +1113,7 @@ class _HomeScreenState extends State<HomeScreen> {
           widget.settings,
           onDownload: _download,
           onImport: _import,
+          onCheckAppUpdate: () => _checkAppUpdate(manual: true),
         ),
       ),
     );
@@ -998,6 +1185,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (_appRelease != null && !_driving) ...[
+                        _appUpdateCard(context, _appRelease!),
+                        const SizedBox(height: 12),
+                      ],
                       Semantics(
                         liveRegion: true,
                         child: Text(
@@ -1244,16 +1435,54 @@ class SettingsScreen extends StatefulWidget {
     this.settings, {
     required this.onDownload,
     required this.onImport,
+    required this.onCheckAppUpdate,
     super.key,
   });
   final AppSettings settings;
   final Future<void> Function() onDownload;
   final Future<bool> Function() onImport;
+  final Future<AppRelease?> Function() onCheckAppUpdate;
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  bool _checkingApp = false;
+
+  Future<void> _checkApp() async {
+    setState(() => _checkingApp = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final release = await widget.onCheckAppUpdate();
+      if (!mounted) return;
+      if (release == null) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('Ja tens l’última versió', 'Ya tienes la última versión'),
+            ),
+          ),
+        );
+      } else {
+        // The home screen shows the update card with the install button.
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'No s’ha pogut comprovar: $e',
+              'No se ha podido comprobar: $e',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _checkingApp = false);
+    }
+  }
+
   late final TextEditingController _url = TextEditingController(
     text: widget.settings.updateUrl,
   );
@@ -1537,6 +1766,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'Los límites de la DGT son estimados a partir de OpenStreetMap; los de Cataluña y Madrid son oficiales.',
           ),
         ),
+        if (AppUpdateService.supported) ...[
+          const SizedBox(height: 12),
+          SwitchListTile(
+            title: Text(
+              tr(
+                'Avisa quan hi haja una versió nova de l’app',
+                'Avisar cuando haya una versión nueva de la app',
+              ),
+            ),
+            subtitle: Text(
+              tr(
+                'Consulta GitHub com a màxim una vegada al dia',
+                'Consulta GitHub como máximo una vez al día',
+              ),
+            ),
+            value: widget.settings.appUpdateCheck,
+            onChanged: (v) async {
+              await widget.settings.setAppUpdateCheck(v);
+              setState(() {});
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.system_update),
+            title: Text(
+              tr('Comprova si hi ha versió nova', 'Comprobar si hay versión nueva'),
+            ),
+            onTap: _checkingApp ? null : _checkApp,
+          ),
+        ],
         const SizedBox(height: 24),
         const AppVersionLabel(),
         const SizedBox(height: 20),

@@ -18,6 +18,7 @@ Ideas y mejoras pendientes, ordenadas por impacto. El estado validado está en
 - Historial de avisos de la última conducción (sin coordenadas GPS), con borrado.
 - Modo noche en la pantalla de conducción: automático según la puesta de sol, siempre o nunca.
 - Voz con foco de audio: la música u otro navegador bajan el volumen mientras habla.
+- Aviso de versión nueva de la app (Android): consulta las releases de GitHub una vez al día, descarga el APK, comprueba el SHA-256 y abre el instalador.
 
 ## Radares de tramo
 

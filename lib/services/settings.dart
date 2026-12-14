@@ -30,6 +30,17 @@ class AppSettings {
       prefs.setString('last_drive', log.encode());
   Future<void> clearLastDrive() => prefs.remove('last_drive');
 
+  /// Looks for new app versions on GitHub at most once a day.
+  bool get appUpdateCheck => prefs.getBool('app_update_check') ?? true;
+  Future<void> setAppUpdateCheck(bool value) =>
+      prefs.setBool('app_update_check', value);
+  DateTime? get lastAppUpdateCheck =>
+      DateTime.tryParse(prefs.getString('last_app_update_check') ?? '');
+  Future<void> markAppUpdateCheck() => prefs.setString(
+    'last_app_update_check',
+    DateTime.now().toUtc().toIso8601String(),
+  );
+
   String get updateUrl {
     final configured = prefs.getString('update_url')?.trim();
     return configured == null || configured.isEmpty
