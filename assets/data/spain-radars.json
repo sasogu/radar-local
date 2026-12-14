@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "source": "Ayuntamiento de Madrid, radares fijos, CC BY 4.0 + Servei Català de Trànsit, radars fixos, reutilització amb atribució + DGT 2026 via Tachwire/IGN, ODbL 1.0 + DGT 2024 via Tachwire/IGN, ODbL 1.0, manual corrections, directions from OSM way geometry (ODbL 1.0), speed limits from OSM maxspeed (ODbL 1.0)",
-  "updated_at": "2026-12-13T23:11:59+00:00",
+  "updated_at": "2026-12-14T23:00:24+00:00",
   "radars": [
     {
       "id": "madrid-1",
@@ -3967,7 +3967,7 @@
         "lon": -4.22407
       },
       "name": "A-5 PK 57.864",
-      "direction": 247,
+      "direction": 264,
       "speed_limit": 120
     },
     {
@@ -4802,7 +4802,7 @@
         "lon": -1.00833
       },
       "name": "A-68 PK 250.95",
-      "direction": 107,
+      "direction": 122,
       "speed_limit": 100
     },
     {
@@ -5204,7 +5204,7 @@
         "lon": -3.2191
       },
       "name": "A-8 PK 147.5",
-      "direction": 165,
+      "direction": 138,
       "speed_limit": 80
     },
     {
@@ -5534,7 +5534,7 @@
         "lon": -8.39517
       },
       "name": "AC-11 PK 3.129",
-      "direction": 262,
+      "direction": 286,
       "speed_limit": 80
     },
     {
@@ -5545,7 +5545,7 @@
         "lon": -8.39528
       },
       "name": "AC-11 PK 3.131",
-      "direction": 82,
+      "direction": 102,
       "speed_limit": 50
     },
     {
@@ -7474,7 +7474,7 @@
         "lon": 2.45111
       },
       "name": "Ma-1 PK 23.0",
-      "direction": 129
+      "direction": 99
     },
     {
       "id": "tachwire-es-dgt-000589",
@@ -7495,7 +7495,8 @@
         "lon": 2.74853
       },
       "name": "Ma-13 PK 8.987",
-      "direction": 271
+      "direction": 226,
+      "speed_limit": 120
     },
     {
       "id": "tachwire-es-dgt-000591",
@@ -7724,7 +7725,7 @@
         "lon": -7.03519
       },
       "name": "N-120 PK 459.068",
-      "direction": 227,
+      "direction": 264,
       "speed_limit": 90
     },
     {
