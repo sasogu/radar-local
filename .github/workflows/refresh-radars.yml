@@ -19,7 +19,7 @@ jobs:
       - name: Refresh and validate source candidates
         run: python3 tool/refresh_sources.py
       - name: Open review pull request when data changed
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
         with:
           branch: automation/radar-source-updates
           delete-branch: true
