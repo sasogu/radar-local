@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "source": "DGT 2026 via Tachwire/IGN, ODbL 1.0",
-  "updated_at": "2026-11-17T22:10:17Z",
+  "updated_at": "2026-12-17T09:51:53Z",
   "radars": [
     {
       "id": "tachwire-es-dgt-000001",
@@ -827,7 +827,8 @@
         "lat": 36.8353,
         "lon": -2.93193
       },
-      "name": "A-358 PK 5.15"
+      "name": "A-358 PK 5.15",
+      "direction": 121
     },
     {
       "id": "tachwire-es-dgt-000087",
@@ -1066,6 +1067,7 @@
         "lon": -3.49722
       },
       "name": "A-4 PK 230.8",
+      "direction": 34,
       "speed_limit": 120
     },
     {
@@ -4144,7 +4146,8 @@
         "lon": 1.38666
       },
       "name": "EI-600 PK 9.635",
-      "speed_limit": 80
+      "direction": 280,
+      "speed_limit": 90
     },
     {
       "id": "tachwire-es-dgt-000492",
@@ -5024,7 +5027,7 @@
         "lon": 3.07307
       },
       "name": "Ma-13 PK 46.371",
-      "direction": 55,
+      "direction": 54,
       "speed_limit": 90
     },
     {
@@ -6073,7 +6076,7 @@
         "lon": -3.30682
       },
       "name": "N-340 PK 358.9",
-      "direction": 80,
+      "direction": 105,
       "speed_limit": 60
     },
     {
@@ -6215,7 +6218,8 @@
         "lat": 36.1264,
         "lon": -5.4423
       },
-      "name": "N-357 PK 5.528"
+      "name": "N-357 PK 5.528",
+      "direction": 157
     },
     {
       "id": "tachwire-es-dgt-000755",
